@@ -94,7 +94,6 @@ kubernetes:
     - {group: cloud.example.org, apiVersion: v1alpha1, plural: buckets}
     - {group: cloud.example.org, apiVersion: v1alpha1, plural: kubernetesclusters}
     - {group: cloud.example.org, apiVersion: v1alpha1, plural: dnszones}
-    - {group: cloud.example.org, apiVersion: v1alpha1, plural: emaildomains}
     - {group: cloud.example.org, apiVersion: v1alpha1, plural: forges}
     - {group: cloud.example.org, apiVersion: v1alpha1, plural: networkhubs}
     - {group: cloud.example.org, apiVersion: v1alpha1, plural: identities}

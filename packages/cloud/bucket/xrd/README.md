@@ -1,5 +1,11 @@
 # bucket-xrd
 
+> **Frozen.** This module is being moved to platform-api as `XBucket`
+> (`platform.shluviza.com/v1alpha1`, `packages/xbucket`), shipped in the
+> `configuration-platform-api` package. Fix bugs here only; new work goes
+> there. platform-api's README ("XBucket") lists which fields were not
+> carried over and why.
+
 The `Bucket` XRD — `buckets.cloud.example.org`, group `cloud.example.org`,
 version `v1alpha1`, `Namespaced` — a portable object-storage bucket whose
 fields each backend maps onto its cloud's native resources. The package also

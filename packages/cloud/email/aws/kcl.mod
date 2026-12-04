@@ -1,8 +1,0 @@
-[package]
-name = "email-aws"
-edition = "v0.12.3"
-version = "0.1.6"
-
-[dependencies]
-aws-sesv2 = { path = "../../../providers/aws-sesv2" }
-k8s = "1.32.4"
