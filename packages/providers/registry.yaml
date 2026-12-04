@@ -225,21 +225,6 @@ providers:
       Also backs the rustfs bucket backend: an in-cluster S3-compatible server
       driven through this provider with an endpoint-overriding ProviderConfig.
 
-  - name: aws-sesv2
-    cloud: aws
-    service: sesv2
-    image: ghcr.io/crossplane-contrib/provider-aws-sesv2
-    tag: v2.6.0
-    install: xpkg.crossplane.io/crossplane-contrib/provider-aws-sesv2:v2.6.0
-    modules: [email]
-    notes: >-
-      Installed from xpkg.crossplane.io, not ghcr.io: its provider-family-aws
-      dependency is declared against xpkg, and rbac-manager only shares family
-      RBAC between packages from the same registry/org
-      (crossplane/crossplane#6320). From ghcr.io the provider never gets the
-      family (Cluster)ProviderConfig CRDs and every SESv2 MR sits with no
-      status conditions at all. The schemas are identical either way.
-
   - name: aws-sfn
     cloud: aws
     service: sfn

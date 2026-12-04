@@ -630,16 +630,6 @@ seed-serverless-providers:
     just provider azure-containerapp ghcr.io/crossplane-contrib/provider-azure-containerapp:v2.6.0 containerapp
     just provider-repo knative knative/serving knative-v1.23.0 service,configuration,revision,route,domain-mapping config/core/300-resources
 
-# GCP has no native email service (Google points at SendGrid/Mailgun), and
-# upjet-azure implements only azurerm_communication_service — not the Email
-# service or its domains — so email is aws + in-cluster only for now. The
-# in-cluster (stalwart) backend reuses the helm schema package pinned by
-# `seed-redis-providers`.
-# Bootstrap/refresh the identity providers used by the email Composition.
-seed-email-providers:
-    just provider aws-sesv2 ghcr.io/crossplane-contrib/provider-aws-sesv2:v2.6.0 sesv2
-    just provider helm      ghcr.io/crossplane-contrib/provider-helm:v1.3.0      helm
-
 # DNS is a global service on both clouds, but upjet still routes AWS calls
 # through a region, so the XRD keeps `region` required. There is no in-cluster
 # backend: a zone you cannot delegate to from a registrar is not a DNS zone.

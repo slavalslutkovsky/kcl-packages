@@ -14,7 +14,7 @@ spec:
       type: A
       ttl: 60
       values: ["203.0.113.10", "203.0.113.11"]
-    # An EmailDomain's status.dnsRecords rows drop straight in — join the MX
+    # An email domain's reported records drop straight in — join the MX
     # priority into the value and strip the domain suffix off the name.
     - name: bounce.mail
       type: MX

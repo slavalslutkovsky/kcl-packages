@@ -11,8 +11,8 @@ kind: Configuration
 metadata:
   name: dns
   annotations:
-    pkg.example.org/version: 0.1.0
-    pkg.example.org/digest: 16f3a7e514a08ea3
+    pkg.example.org/version: 0.1.1
+    pkg.example.org/digest: a7e8b2837d14396d
 spec:
   crossplane:
     version: ">=v2.2.0-0"

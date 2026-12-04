@@ -30,9 +30,9 @@ spec:
                 zone's NS/SOA apex records are managed by the cloud — do not
                 declare them in records.
 
-                Pairs with EmailDomain: each row of its status.dnsRecords maps
-                to one records entry here (join priority into the MX value,
-                strip the domain suffix off the name).
+                Pairs with an email domain: each DNS record it reports
+                (e.g. platform-api XEmail status.dnsRecords) maps to one
+                records entry here (strip the domain suffix off the name).
               properties:
                 region:
                   type: string
