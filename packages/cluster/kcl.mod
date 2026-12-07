@@ -1,4 +1,4 @@
 [package]
 name = "cluster"
 edition = "v0.11.2"
-version = "0.1.7"
+version = "0.1.8"

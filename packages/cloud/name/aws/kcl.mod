@@ -1,7 +1,7 @@
 [package]
 name = "name-aws"
 edition = "v0.12.3"
-version = "0.0.7"
+version = "0.0.8"
 
 [dependencies]
 aws-s3 = { path = "../../../providers/aws-s3" }
