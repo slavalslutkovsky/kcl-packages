@@ -47,7 +47,7 @@ operators:
       - kind: Function
         group: pkg.crossplane.io
         by: [cloud/apigateway/xrd, cloud/bucket/xrd, cloud/cluster/xrd, cloud/dns/xrd,
-             cloud/email/xrd, cloud/iam/xrd, cloud/kms/xrd, cloud/name/xrd, cloud/network/xrd,
+             cloud/iam/xrd, cloud/kms/xrd, cloud/name/xrd, cloud/network/xrd,
              cloud/package-registry/xrd, cloud/postgres/xrd, cloud/queue/xrd, cloud/redis/xrd,
              cloud/registry/xrd, cloud/serverless/xrd, cloud/vm/xrd, cloud/workflow/xrd,
              cloud/workload-identity/xrd,
@@ -56,13 +56,13 @@ operators:
       - kind: Provider
         group: pkg.crossplane.io
         by: [cloud/apigateway/xrd, cloud/bucket/xrd, cloud/cluster/xrd, cloud/dns/xrd,
-             cloud/email/xrd, cloud/iam/xrd, cloud/kms/xrd, cloud/network/xrd,
+             cloud/iam/xrd, cloud/kms/xrd, cloud/network/xrd,
              cloud/package-registry/xrd, cloud/postgres/xrd, cloud/queue/xrd, cloud/redis/xrd,
              cloud/registry/xrd, cloud/serverless/xrd, cloud/vm/xrd, cloud/workflow/xrd,
              cloud/workload-identity/xrd]
       - kind: DeploymentRuntimeConfig
         group: pkg.crossplane.io
-        by: [cloud/email/xrd, cloud/kms/xrd, cloud/package-registry/xrd, cloud/postgres/xrd,
+        by: [cloud/kms/xrd, cloud/package-registry/xrd, cloud/postgres/xrd,
              cloud/queue/xrd, cloud/redis/xrd, cloud/registry/xrd, manifests/crossplane]
     unused: [CompositionRevision, EnvironmentConfig, ManagedResourceActivationPolicy,
              ManagedResourceDefinition, Usage (apiextensions), CronOperation, Operation, WatchOperation,
@@ -738,23 +738,6 @@ providers:
              BucketNotification, BucketObject, BucketPolicy, BucketReplicationConfiguration,
              DirectoryBucket, Object, ObjectCopy]
 
-  - name: aws-sesv2
-    source: ghcr.io/crossplane-contrib/provider-aws-sesv2:v2.6.0
-    installedBy: Provider xpkg.crossplane.io/crossplane-contrib/provider-aws-sesv2:v2.6.0 in cloud/email/xrd/providers.yaml
-    schemas: packages/providers/aws-sesv2/models
-    groups: [sesv2.aws.m.upbound.io]
-    used:
-      - kind: ConfigurationSet
-        group: sesv2.aws.m.upbound.io
-        by: [cloud/email/aws]
-      - kind: EmailIdentity
-        group: sesv2.aws.m.upbound.io
-        by: [cloud/email/aws]
-      - kind: EmailIdentityMailFromAttributes
-        group: sesv2.aws.m.upbound.io
-        by: [cloud/email/aws]
-    unused: [ConfigurationSetEventDestination, DedicatedIPPool, EmailIdentityFeedbackAttributes]
-
   - name: aws-sfn
     source: ghcr.io/crossplane-contrib/provider-aws-sfn:v2.6.0
     installedBy: Provider ghcr.io/crossplane-contrib/provider-aws-sfn:v2.6.0 in cloud/workflow/xrd/providers.yaml
@@ -1308,7 +1291,7 @@ providers:
 
   - name: helm
     source: ghcr.io/crossplane-contrib/provider-helm:v1.3.0
-    installedBy: Provider ghcr.io/crossplane-contrib/provider-helm:v1.3.0 in cloud/cluster/xrd/providers.yaml, cloud/email/xrd/providers.yaml, cloud/kms/xrd/providers.yaml, cloud/package-registry/xrd/providers.yaml, cloud/postgres/xrd/providers.yaml, cloud/redis/xrd/providers.yaml, cloud/registry/xrd/providers.yaml
+    installedBy: Provider ghcr.io/crossplane-contrib/provider-helm:v1.3.0 in cloud/cluster/xrd/providers.yaml, cloud/kms/xrd/providers.yaml, cloud/package-registry/xrd/providers.yaml, cloud/postgres/xrd/providers.yaml, cloud/redis/xrd/providers.yaml, cloud/registry/xrd/providers.yaml
     schemas: packages/providers/helm/models
     groups: [helm.m.crossplane.io]
     used:
@@ -1317,12 +1300,12 @@ providers:
         by: [cloud/cluster/onprem]
       - kind: Release
         group: helm.m.crossplane.io
-        by: [cloud/cluster/onprem, cloud/email/stalwart, cloud/kms/xrd,
+        by: [cloud/cluster/onprem, cloud/kms/xrd,
              cloud/package-registry/forgejo, cloud/package-registry/zot, cloud/postgres/xrd,
              cloud/queue/xrd, cloud/redis/valkey, cloud/registry/zot]
       - kind: ClusterProviderConfig
         group: helm.m.crossplane.io
-        by: [cloud/email/xrd, cloud/kms/xrd, cloud/package-registry/xrd, cloud/postgres/xrd,
+        by: [cloud/kms/xrd, cloud/package-registry/xrd, cloud/postgres/xrd,
              cloud/queue/xrd, cloud/redis/xrd, cloud/registry/xrd]
     unused: [ProviderConfigUsage]
 
