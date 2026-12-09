@@ -572,7 +572,7 @@ dapr_sidecar_injector:
         helm = [
             {
                 id = "istiod"
-                repo = "https://istio-release.storage.googleapis.com/charts"
+                repo = "oci://gcr.io/istio-release/charts"
                 chart = "istiod"
                 version = "1.30.5"
                 releaseName = "istiod"
@@ -595,7 +595,7 @@ pilot:
             }
             {
                 id = "base"
-                repo = "https://istio-release.storage.googleapis.com/charts"
+                repo = "oci://gcr.io/istio-release/charts"
                 chart = "base"
                 version = "1.30.5"
                 releaseName = "istio-base"
@@ -658,7 +658,7 @@ extraObjects:
             }
             {
                 id = "cni"
-                repo = "https://istio-release.storage.googleapis.com/charts"
+                repo = "oci://gcr.io/istio-release/charts"
                 chart = "cni"
                 version = "1.30.5"
                 releaseName = "istio-cni"
@@ -671,7 +671,7 @@ resources:
             }
             {
                 id = "ztunnel"
-                repo = "https://istio-release.storage.googleapis.com/charts"
+                repo = "oci://gcr.io/istio-release/charts"
                 chart = "ztunnel"
                 version = "1.30.5"
                 releaseName = "ztunnel"
