@@ -1,9 +1,9 @@
 //! `Bucket` composites (`buckets.cloud.example.org/v1alpha1`, see
 //! `packages/cloud/bucket/xrd`) in whatever cluster the kubeconfig points at.
 
+use kube::Client;
 use kube::api::{Api, ApiResource, DynamicObject, GroupVersionKind, ListParams};
 use kube::config::Kubeconfig;
-use kube::Client;
 use serde_json::Value;
 
 use crate::model::{Bucket, Composite, Failure, Source};
@@ -26,7 +26,10 @@ impl Cluster {
         let label = Kubeconfig::read()
             .ok()
             .and_then(|config| config.current_context)
-            .map_or_else(|| "in-cluster".to_string(), |context| format!("context {context}"));
+            .map_or_else(
+                || "in-cluster".to_string(),
+                |context| format!("context {context}"),
+            );
         let client = Client::try_default().await.map_err(|e| e.to_string());
         Cluster { client, label }
     }
@@ -36,17 +39,20 @@ impl Cluster {
             .client
             .as_ref()
             .map_err(|e| Failure::Unavailable(format!("no cluster: {e}")))?;
-        let resource = ApiResource::from_gvk_with_plural(
-            &GroupVersionKind::gvk(GROUP, VERSION, KIND),
-            PLURAL,
-        );
+        let resource =
+            ApiResource::from_gvk_with_plural(&GroupVersionKind::gvk(GROUP, VERSION, KIND), PLURAL);
         let api: Api<DynamicObject> = Api::all_with(client.clone(), &resource);
-        let list = api.list(&ListParams::default()).await.map_err(|error| match error {
-            kube::Error::Api(response) if response.code == 404 => Failure::Unavailable(format!(
-                "the {PLURAL}.{GROUP} XRD is not installed (packages/cloud/bucket/xrd)"
-            )),
-            other => Failure::Error(chain(&other)),
-        })?;
+        let list = api
+            .list(&ListParams::default())
+            .await
+            .map_err(|error| match error {
+                kube::Error::Api(response) if response.code == 404 => {
+                    Failure::Unavailable(format!(
+                        "the {PLURAL}.{GROUP} XRD is not installed (packages/cloud/bucket/xrd)"
+                    ))
+                }
+                other => Failure::Error(chain(&other)),
+            })?;
         list.items
             .iter()
             .map(|xr| serde_json::to_value(xr).map(|value| from_xr(&value)))
@@ -73,7 +79,10 @@ pub fn from_xr(xr: &Value) -> Bucket {
         })
         .unwrap_or_else(|| "unknown".to_string());
 
-    let conditions = status["conditions"].as_array().map(Vec::as_slice).unwrap_or_default();
+    let conditions = status["conditions"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     let condition = |kind: &str| {
         conditions
             .iter()
@@ -95,12 +104,14 @@ pub fn from_xr(xr: &Value) -> Bucket {
             .or_else(|| text(&spec["import"]["existingName"]))
             .unwrap_or_else(|| name.clone()),
         provider,
+        account: None,
         region: text(&status["region"]).or_else(|| text(&spec["region"])),
         storage_class: text(&status["storageClass"]).or_else(|| text(&spec["storageClass"])),
         created: text(&meta["creationTimestamp"]),
         url: text(&status["url"]),
         console_url: text(&status["cloud-url"]),
         seen_in: vec![Source::K8s],
+        recommendations: Vec::new(),
         composite: Some(Composite {
             ready: status["ready"].as_bool().or_else(|| condition("Ready")),
             synced: condition("Synced"),
@@ -159,7 +170,10 @@ mod tests {
         let composite = bucket.composite.unwrap();
         assert_eq!(composite.ready, Some(false));
         assert_eq!(composite.synced, Some(true));
-        assert_eq!(composite.message.as_deref(), Some("Creating: waiting for the provider"));
+        assert_eq!(
+            composite.message.as_deref(),
+            Some("Creating: waiting for the provider")
+        );
     }
 
     #[test]
@@ -179,7 +193,12 @@ mod tests {
         }));
 
         assert_eq!(bucket.url.as_deref(), Some("s3://assets"));
-        assert!(bucket.console_url.unwrap().starts_with("https://s3.console.aws.amazon.com/"));
+        assert!(
+            bucket
+                .console_url
+                .unwrap()
+                .starts_with("https://s3.console.aws.amazon.com/")
+        );
         let composite = bucket.composite.unwrap();
         assert_eq!(composite.ready, Some(true));
         assert_eq!(composite.mode.as_deref(), Some("created"));

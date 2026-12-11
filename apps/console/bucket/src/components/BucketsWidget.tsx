@@ -1,5 +1,5 @@
 import { createMemo, createResource, For, type JSX, Show } from 'solid-js';
-import { loadInventory, summarize } from '../inventory';
+import { loadInventory, money, summarize } from '../inventory';
 import { PROVIDER_FILL } from './badges';
 
 export interface WidgetProps {
@@ -56,6 +56,17 @@ export function BucketsWidget(props: WidgetProps): JSX.Element {
               <Stat value={s().pending} label="not ready" tone="text-amber-600 dark:text-amber-400" />
               <Stat value={s().unmanaged} label="unmanaged" tone="text-zinc-500" />
             </div>
+
+            <Show when={s().savings.length > 0}>
+              <p class="text-sm">
+                <span class="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  {s().savings.map(([currency, n]) => money(n, currency)).join(' + ')}
+                </span>{' '}
+                <span class="text-zinc-500">
+                  / month in {s().recommendations} recommendation{s().recommendations === 1 ? '' : 's'}
+                </span>
+              </p>
+            </Show>
 
             <Show when={s().total > 0}>
               <div>

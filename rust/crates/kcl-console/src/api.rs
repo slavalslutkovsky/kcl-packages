@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! GET /healthz      process is up
-//! GET /api/buckets  Inventory: every enabled source's report + merged rows
+//! GET /api/buckets  Inventory: every enabled source's report + merged rows,
+//!                   GCP rows with their Recommender recommendations
 //! ```
 //!
 //! Every request asks every enabled source afresh, concurrently; a failing
@@ -19,28 +20,39 @@ use axum::{Json, Router};
 use futures::future::join_all;
 use tracing::info;
 
-use crate::cloud;
 use crate::k8s::Cluster;
 use crate::model::{Bucket, Failure, Inventory, Source, SourceReport, SourceState, merge};
+use crate::{cloud, recommend};
 
 pub struct Console {
     /// `None` when `k8s` is not an enabled source.
     cluster: Option<Cluster>,
     clouds: Vec<Source>,
+    /// Whether `recommender` is an enabled source.
+    recommend: bool,
+    /// Cloud Asset Inventory scope of the gcp source; `None`: gcloud's `core/project`.
+    gcp_scope: Option<String>,
     timeout: Duration,
 }
 
 impl Console {
-    pub async fn new(sources: &[Source], timeout: Duration) -> Self {
+    pub async fn new(sources: &[Source], gcp_scope: Option<String>, timeout: Duration) -> Self {
         let cluster = match sources.contains(&Source::K8s) {
             true => Some(Cluster::connect().await),
             false => None,
         };
-        let clouds = Source::ALL
+        let clouds = [Source::Aws, Source::Gcp, Source::Azure]
             .into_iter()
-            .filter(|source| *source != Source::K8s && sources.contains(source))
+            .filter(|source| sources.contains(source))
             .collect();
-        Console { cluster, clouds, timeout }
+        let recommend = sources.contains(&Source::Recommender);
+        Console {
+            cluster,
+            clouds,
+            recommend,
+            gcp_scope,
+            timeout,
+        }
     }
 
     pub async fn inventory(&self) -> Inventory {
@@ -50,10 +62,11 @@ impl Console {
             let result = cluster.buckets().await;
             Some(report(Source::K8s, cluster.label.clone(), started, result))
         };
+        let gcp_scope = self.gcp_scope.as_deref();
         let clouds = join_all(self.clouds.iter().map(|&source| async move {
             let started = Instant::now();
-            let result = cloud::list(source, self.timeout).await;
-            report(source, cloud::label(source), started, result)
+            let result = cloud::list(source, gcp_scope, self.timeout).await;
+            report(source, cloud::label(source, gcp_scope), started, result)
         }));
         let (composites, clouds) = tokio::join!(composites, clouds);
 
@@ -67,7 +80,51 @@ impl Console {
             sources.push(report);
             found.extend(rows);
         }
-        Inventory { sources, buckets: merge(composites, found) }
+        let mut buckets = merge(composites, found);
+        if self.recommend {
+            sources.push(self.recommendations(&mut buckets).await);
+        }
+        Inventory { sources, buckets }
+    }
+
+    /// Attaches each bucket's recommendations; runs after the listings, whose
+    /// GCP rows say which projects and locations to ask.
+    async fn recommendations(&self, buckets: &mut [Bucket]) -> SourceReport {
+        let started = Instant::now();
+        let (state, detail, found) = match recommend::fetch(buckets, self.timeout).await {
+            Ok(outcome) => match outcome.errors.first() {
+                None => (SourceState::Ok, None, outcome.found),
+                Some(first) => {
+                    let why = format!(
+                        "{} of {} listings failed; first: {first}",
+                        outcome.errors.len(),
+                        outcome.calls
+                    );
+                    (SourceState::Error, Some(why), outcome.found)
+                }
+            },
+            Err(Failure::Unavailable(why)) => (SourceState::Unavailable, Some(why), Vec::new()),
+            Err(Failure::Error(why)) => (SourceState::Error, Some(why), Vec::new()),
+        };
+        let mut count = 0;
+        for (name, recommendation) in found {
+            if let Some(row) = buckets
+                .iter_mut()
+                .find(|row| row.provider == "gcp" && row.name == name)
+            {
+                row.recommendations.push(recommendation);
+                count += 1;
+            }
+        }
+        let millis = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+        SourceReport {
+            source: Source::Recommender,
+            label: recommend::label(),
+            state,
+            detail,
+            count,
+            millis,
+        }
     }
 }
 
@@ -83,7 +140,14 @@ fn report(
         Err(Failure::Unavailable(why)) => (SourceState::Unavailable, Some(why), Vec::new()),
         Err(Failure::Error(why)) => (SourceState::Error, Some(why), Vec::new()),
     };
-    let report = SourceReport { source, label, state, detail, count: rows.len(), millis };
+    let report = SourceReport {
+        source,
+        label,
+        state,
+        detail,
+        count: rows.len(),
+        millis,
+    };
     (report, rows)
 }
 

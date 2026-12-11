@@ -1,5 +1,14 @@
 import { createMemo, createResource, createSignal, For, type JSX, Show } from 'solid-js';
-import { type Filter, filterBuckets, type Health, type Inventory, loadInventory, summarize } from '../inventory';
+import {
+  type Filter,
+  filterBuckets,
+  type Health,
+  type Inventory,
+  loadInventory,
+  money,
+  type Recommendation,
+  summarize,
+} from '../inventory';
 import { HealthBadge, ProviderBadge, STATE_DOT } from './badges';
 
 export interface PageProps {
@@ -20,7 +29,8 @@ export function BucketsPage(props: PageProps): JSX.Element {
         <div>
           <h1 class="text-xl font-semibold">Buckets</h1>
           <p class="text-sm text-zinc-500 dark:text-zinc-400">
-            Crossplane <code>Bucket</code> composites, joined with what each cloud reports.
+            Crossplane <code>Bucket</code> composites, joined with what each cloud reports, and GCP Recommender
+            savings per bucket.
           </p>
         </div>
         <button
@@ -87,7 +97,7 @@ function Body(props: { inventory: Inventory; filter: Filter; patch: (f: Partial<
         </ul>
       </Show>
 
-      <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div class="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <For each={tiles}>
           {(tile) => (
             <button
@@ -104,12 +114,21 @@ function Body(props: { inventory: Inventory; filter: Filter; patch: (f: Partial<
             </button>
           )}
         </For>
+        <div class="rounded-lg border border-zinc-200 p-3 dark:border-zinc-800">
+          <div class="text-xs text-zinc-500">Potential savings / month</div>
+          <div class="text-2xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+            {summary().savings.length > 0 ? summary().savings.map(([currency, n]) => money(n, currency)).join(' + ') : '—'}
+          </div>
+          <div class="text-xs text-zinc-500">
+            {summary().recommendations} recommendation{summary().recommendations === 1 ? '' : 's'}
+          </div>
+        </div>
       </div>
 
       <div class="flex flex-wrap gap-2">
         <input
           type="search"
-          placeholder="Name, region, namespace…"
+          placeholder="Name, project, region, namespace…"
           value={props.filter.query}
           onInput={(e) => props.patch({ query: e.currentTarget.value })}
           class="min-w-56 flex-1 rounded-md border border-zinc-300 bg-transparent px-3 py-1.5 text-sm dark:border-zinc-700"
@@ -130,8 +149,10 @@ function Body(props: { inventory: Inventory; filter: Filter; patch: (f: Partial<
             <tr>
               <th class="px-3 py-2">Bucket</th>
               <th class="px-3 py-2">Provider</th>
+              <th class="px-3 py-2" title="GCP project or Azure subscription">Account</th>
               <th class="px-3 py-2">Region</th>
               <th class="px-3 py-2">Class</th>
+              <th class="px-3 py-2">FinOps</th>
               <th class="px-3 py-2">Status</th>
               <th class="px-3 py-2">Mode</th>
               <th class="px-3 py-2">Seen in</th>
@@ -144,7 +165,7 @@ function Body(props: { inventory: Inventory; filter: Filter; patch: (f: Partial<
               each={rows()}
               fallback={
                 <tr>
-                  <td colSpan={9} class="px-3 py-8 text-center text-zinc-500">
+                  <td colSpan={11} class="px-3 py-8 text-center text-zinc-500">
                     {props.inventory.buckets.length === 0 ? 'No source reported any bucket.' : 'No bucket matches the filter.'}
                   </td>
                 </tr>
@@ -165,8 +186,12 @@ function Body(props: { inventory: Inventory; filter: Filter; patch: (f: Partial<
                   <td class="px-3 py-2">
                     <ProviderBadge provider={bucket.provider} />
                   </td>
+                  <td class="px-3 py-2 text-zinc-500">{bucket.account ?? '—'}</td>
                   <td class="px-3 py-2">{bucket.region ?? '—'}</td>
                   <td class="px-3 py-2">{bucket.storageClass ?? '—'}</td>
+                  <td class="px-3 py-2">
+                    <Recommendations items={bucket.recommendations} />
+                  </td>
                   <td class="px-3 py-2">
                     <HealthBadge bucket={bucket} />
                   </td>
@@ -190,6 +215,52 @@ function Body(props: { inventory: Inventory; filter: Filter; patch: (f: Partial<
       </div>
     </>
   );
+}
+
+/** One line per recommendation: savings (or added cost) per month, then what to do. */
+function Recommendations(props: { items: Recommendation[] }): JSX.Element {
+  return (
+    <Show when={props.items.length > 0} fallback={<span class="text-zinc-500">—</span>}>
+      <ul class="space-y-1">
+        <For each={props.items}>
+          {(rec) => (
+            <li class="flex max-w-80 items-start gap-2 text-xs">
+              <Show when={impact(rec)}>
+                {(view) => (
+                  <span
+                    class={`shrink-0 rounded-full px-2 py-0.5 font-medium tabular-nums ${
+                      view().saves
+                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                        : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                    }`}
+                  >
+                    {view().label}
+                  </span>
+                )}
+              </Show>
+              <a
+                href={rec.consoleUrl}
+                target="_blank"
+                rel="noreferrer"
+                class="line-clamp-2 underline-offset-2 hover:underline"
+                title={[rec.priority, rec.category, rec.recommender, rec.description].filter(Boolean).join(' · ')}
+              >
+                {rec.description ?? rec.subtype ?? rec.recommender}
+              </a>
+            </li>
+          )}
+        </For>
+      </ul>
+    </Show>
+  );
+}
+
+/** "save ₪45/mo", or "+₪3/mo" for a change that costs money; null without a projection. */
+function impact(rec: Recommendation): { saves: boolean; label: string } | null {
+  if (rec.monthlySavings === null || !rec.currency) return null;
+  const saves = rec.monthlySavings >= 0;
+  const amount = money(Math.abs(rec.monthlySavings), rec.currency);
+  return { saves, label: saves ? `save ${amount}/mo` : `+${amount}/mo` };
 }
 
 function Skeleton(): JSX.Element {
