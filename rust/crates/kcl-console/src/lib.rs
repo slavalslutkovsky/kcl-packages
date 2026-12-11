@@ -9,9 +9,11 @@
 //! * each cloud's own inventory, through its CLI ([`cloud`]),
 //!
 //! so a bucket shows whether Crossplane manages it, whether the cloud
-//! confirms it exists, and which cloud buckets nothing manages yet.
+//! confirms it exists, and which cloud buckets nothing manages yet. GCP
+//! buckets also carry their FinOps recommendations ([`recommend`]).
 
 pub mod api;
 pub mod cloud;
 pub mod k8s;
 pub mod model;
+pub mod recommend;

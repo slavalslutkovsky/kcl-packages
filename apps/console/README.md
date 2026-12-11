@@ -6,7 +6,12 @@ console host (`apps/console-host`) into an aggregate dashboard. Each domain
 joins two kinds of source into one row per real resource:
 
 * the Crossplane composites in the current kubecontext, and
-* each cloud's own inventory, read through its CLI (`aws`, `gcloud`, `az`),
+* each cloud's own inventory, read through its CLI (`aws`, `gcloud`, `az`):
+  org-wide for GCP (Cloud Asset Inventory) and Azure (Resource Graph), so
+  every project and subscription the login can see, not only the current one,
+
+plus, for GCP buckets, the ACTIVE recommendations of the Cloud Storage cost
+recommenders (soft delete) with their monthly savings,
 
 so a row shows whether Crossplane manages it, whether the cloud confirms it,
 and which cloud resources nothing manages yet (import candidates — see
@@ -20,8 +25,10 @@ and which cloud resources nothing manages yet (import candidates — see
                │  /buckets/api/*  ──▶ kcl-console :8095 (rust/crates/kcl-console)
                ▼                         ├─ k8s    buckets.cloud.example.org (kube-rs)
              bucket :4201                ├─ aws    aws s3api list-buckets
-             (console-bucket,            ├─ gcp    gcloud storage buckets list
-              src/mfe.tsx)               └─ azure  az storage account list
+             (console-bucket,            ├─ gcp    gcloud asset search-all-resources --scope=…
+              src/mfe.tsx)               ├─ azure  az graph query (storage accounts, all subscriptions)
+                                         └─ recommender  gcloud recommender recommendations list
+                                                         (per project × bucket location + global)
 ```
 
 `bucket` is the micro frontend `@shluviza/bucket`: route `/buckets`, apiBase
@@ -40,6 +47,21 @@ just console-dev      # bucket micro frontend :4201, hot reload
 # see docs/console-host.md there
 open http://localhost:4240/buckets
 ```
+
+What each cloud source needs:
+
+| source | lists | needs |
+| --- | --- | --- |
+| `aws` | buckets in every region of the profile's account | `aws` CLI v2.22+ for `BucketRegion` |
+| `gcp` | buckets in every project under `--gcp-scope` (`KCL_CONSOLE_GCP_SCOPE`: `organizations/<id>`, `folders/<id>` or `projects/<id>`; gcloud's `core/project` when unset), with the project ID as the row's account | `cloudasset.assets.searchAllResources` on the scope (e.g. `roles/cloudasset.viewer`), and the Cloud Asset API enabled in gcloud's quota project; point gcloud at one that has it with `CLOUDSDK_BILLING_QUOTA_PROJECT` |
+| `azure` | storage accounts in every subscription the login can read, with the subscription as the row's account | the `resource-graph` extension (`az extension add --name resource-graph`) |
+| `recommender` | ACTIVE `google.storage.bucket.SoftDeleteRecommender` recommendations for the `gcp` rows, with savings per 30 days (negative: the change costs money). The recommender answers per project only, so it runs one `gcloud` call per project and bucket location plus `global`, after the listings | the `gcp` source; `recommender.storageBucketSoftDeleteRecommendations.list` on each project; the Recommender API enabled in gcloud's quota project too |
+
+```shell
+KCL_CONSOLE_GCP_SCOPE=organizations/123456789012 CLOUDSDK_BILLING_QUOTA_PROJECT=my-project just console-api
+```
+
+The quota project needs both the Cloud Asset and the Recommender API.
 
 `just console-api --source k8s` limits the sources. A source that is not set
 up (no kubeconfig, CLI not on PATH, XRD not installed) is reported as

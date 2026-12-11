@@ -14,14 +14,24 @@ pub enum Source {
     K8s,
     /// `aws s3api list-buckets`.
     Aws,
-    /// `gcloud storage buckets list`.
+    /// `gcloud asset search-all-resources`: every project in the configured scope.
     Gcp,
-    /// `az storage account list` (the XRD's Azure backend is a storage account).
+    /// `az graph query`: storage accounts (the XRD's Azure backend) in every
+    /// subscription the login can read.
     Azure,
+    /// `gcloud recommender recommendations list`: FinOps recommendations for
+    /// the gcp source's buckets. Lists no buckets of its own.
+    Recommender,
 }
 
 impl Source {
-    pub const ALL: [Source; 4] = [Source::K8s, Source::Aws, Source::Gcp, Source::Azure];
+    pub const ALL: [Source; 5] = [
+        Source::K8s,
+        Source::Aws,
+        Source::Gcp,
+        Source::Azure,
+        Source::Recommender,
+    ];
 
     pub fn as_str(self) -> &'static str {
         match self {
@@ -29,6 +39,7 @@ impl Source {
             Source::Aws => "aws",
             Source::Gcp => "gcp",
             Source::Azure => "azure",
+            Source::Recommender => "recommender",
         }
     }
 }
@@ -46,7 +57,9 @@ impl FromStr for Source {
         Source::ALL
             .into_iter()
             .find(|source| source.as_str() == s)
-            .ok_or_else(|| format!("unknown source {s:?}; expected one of k8s, aws, gcp, azure"))
+            .ok_or_else(|| {
+                format!("unknown source {s:?}; expected one of k8s, aws, gcp, azure, recommender")
+            })
     }
 }
 
@@ -62,6 +75,10 @@ pub struct Bucket {
     /// `aws` | `gcp` | `azure` | `rustfs`, or `unknown` for a composite whose
     /// backend cannot be told from its spec or status.
     pub provider: String,
+    /// Where the bucket lives inside its cloud: GCP project ID, Azure
+    /// subscription name (its ID when the name is not visible). AWS rows and
+    /// composites carry none.
+    pub account: Option<String>,
     pub region: Option<String>,
     pub storage_class: Option<String>,
     /// RFC 3339 creation time as reported by the cloud, else the composite's.
@@ -74,6 +91,30 @@ pub struct Bucket {
     /// The Crossplane composite managing it; `None` means unmanaged — an
     /// import candidate for `packages/cloud/bucket/import`.
     pub composite: Option<Composite>,
+    /// ACTIVE Recommender recommendations targeting this bucket (GCP only).
+    pub recommendations: Vec<Recommendation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Recommendation {
+    /// Full resource name, `projects/…/locations/…/recommenders/…/recommendations/…`.
+    pub id: String,
+    /// e.g. `google.storage.bucket.SoftDeleteRecommender`.
+    pub recommender: String,
+    /// e.g. `DISABLE_SOFT_DELETE`.
+    pub subtype: Option<String>,
+    pub description: Option<String>,
+    /// `primaryImpact.category`: `COST`, `SECURITY`, …
+    pub category: Option<String>,
+    /// `P1` (highest) … `P4`.
+    pub priority: Option<String>,
+    /// Per 30 days in `currency`; negative when the change costs money.
+    /// `None` without a cost projection.
+    pub monthly_savings: Option<f64>,
+    pub currency: Option<String>,
+    /// The project's Recommendation Hub.
+    pub console_url: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -144,7 +185,8 @@ pub fn merge(composites: Vec<Bucket>, cloud: Vec<Bucket>) -> Vec<Bucket> {
         }
     }
     for row in &mut rows {
-        row.seen_in.sort_by_key(|source| Source::ALL.iter().position(|s| s == source));
+        row.seen_in
+            .sort_by_key(|source| Source::ALL.iter().position(|s| s == source));
         row.seen_in.dedup();
     }
     rows.sort_by(|a, b| (&a.provider, &a.name, &a.id).cmp(&(&b.provider, &b.name, &b.id)));
@@ -153,6 +195,7 @@ pub fn merge(composites: Vec<Bucket>, cloud: Vec<Bucket>) -> Vec<Bucket> {
 
 fn absorb(row: &mut Bucket, found: Bucket) {
     row.seen_in.extend(found.seen_in);
+    row.account = row.account.take().or(found.account);
     row.region = row.region.take().or(found.region);
     row.storage_class = row.storage_class.take().or(found.storage_class);
     // The cloud knows when the bucket was made; an adopted bucket predates its XR.
@@ -170,12 +213,14 @@ mod tests {
             id: id.into(),
             name: name.into(),
             provider: provider.into(),
+            account: None,
             region: None,
             storage_class: None,
             created: None,
             url: None,
             console_url: None,
             seen_in: vec![source],
+            recommendations: Vec::new(),
             composite: managed.then(|| Composite {
                 namespace: "default".into(),
                 name: id.into(),
@@ -196,6 +241,7 @@ mod tests {
         s3.region = Some("eu-west-1".into());
         s3.created = Some("2024-05-05T00:00:00Z".into());
         s3.url = Some("s3://assets".into());
+        s3.account = Some("123456789012".into());
 
         let rows = merge(vec![xr], vec![s3]);
 
@@ -203,9 +249,22 @@ mod tests {
         let merged = &rows[0];
         assert_eq!(merged.id, "xr:default/assets");
         assert_eq!(merged.seen_in, vec![Source::K8s, Source::Aws]);
-        assert_eq!(merged.region.as_deref(), Some("us-east-1"), "composite wins");
-        assert_eq!(merged.created.as_deref(), Some("2024-05-05T00:00:00Z"), "cloud wins");
+        assert_eq!(
+            merged.region.as_deref(),
+            Some("us-east-1"),
+            "composite wins"
+        );
+        assert_eq!(
+            merged.created.as_deref(),
+            Some("2024-05-05T00:00:00Z"),
+            "cloud wins"
+        );
         assert_eq!(merged.url.as_deref(), Some("s3://assets"), "gap filled");
+        assert_eq!(
+            merged.account.as_deref(),
+            Some("123456789012"),
+            "gap filled"
+        );
     }
 
     #[test]
